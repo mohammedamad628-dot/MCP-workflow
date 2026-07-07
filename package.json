@@ -1,0 +1,24 @@
+{
+  "name": "mcp-workflow-server",
+  "version": "1.0.0",
+  "description": "MCP server connecting Notion, GitHub, and Google Calendar into one automated workflow",
+  "type": "module",
+  "module": "src/index.ts",
+  "scripts": {
+    "build": "npx smithery build",
+    "dev": "npx smithery dev",
+    "build:local": "tsc",
+    "start:local": "node build/index.js",
+    "inspect": "npm run build:local && npx @modelcontextprotocol/inspector node build/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.3",
+    "dotenv": "^16.4.5",
+    "zod": "^3.25.46 || ^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "@smithery/cli": "^1.4.6",
+    "typescript": "^5.5.3"
+  }
+}

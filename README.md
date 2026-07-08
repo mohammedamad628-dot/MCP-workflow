@@ -88,10 +88,14 @@ Smithery just changes *where* you type them in (its web form, not a `.env` file)
 **Google Calendar** (the fussiest one):
 1. https://console.cloud.google.com/ → create/select a project.
 2. **APIs & Services → Library** → enable "Google Calendar API".
-3. **APIs & Services → Credentials → Create Credentials → OAuth client ID**, type
-   "Desktop app". Add `http://localhost:3456/callback` as a redirect URI if prompted.
+3. **APIs & Services → Credentials → Create Credentials → OAuth client ID**. Use type
+   "Web application" (not "Desktop app" — Desktop clients can reject the localhost
+   redirect on some setups) and add `http://localhost:3456/callback` under Authorized
+   redirect URIs.
 4. Copy the **Client ID** and **Client Secret**.
-5. In your terminal:
+5. If you haven't already, on the **OAuth consent screen** page add your own Google
+   account under **Test users** — otherwise Google blocks sign-in with a 403 until you do.
+6. In your terminal:
    ```bash
    cp .env.example .env
    ```
@@ -100,11 +104,19 @@ Smithery just changes *where* you type them in (its web form, not a `.env` file)
    ```bash
    node getGoogleToken.js
    ```
-   This opens your browser, asks you to approve **calendar.events**-only access, and
-   prints an access token + refresh token to paste into `.env`.
-6. Note: `GOOGLE_ACCESS_TOKEN` expires roughly hourly. For local testing, just re-run
-   `node getGoogleToken.js` when it expires. On Smithery, users re-enter it the same way
-   when it expires (or ask me to add refresh-token auto-renewal to the code).
+   Copy the printed URL from the terminal and paste it into your browser manually if it
+   doesn't open automatically. Approve access (click through the "unverified app"
+   warnings — expected for a personal OAuth client). It prints a refresh token to paste
+   into `.env` as `GOOGLE_REFRESH_TOKEN`.
+7. That's it — you never need to touch a Google token again. The server exchanges your
+   `GOOGLE_REFRESH_TOKEN` (which doesn't expire) for a fresh short-lived access token
+   automatically on every calendar call, cached in memory for ~50 minutes at a time.
+   There is no `GOOGLE_ACCESS_TOKEN` variable anymore.
+
+**GitHub default repo (optional):** if you mostly work with one repo, set
+`DEFAULT_GITHUB_REPO=yourname/yourrepo` in `.env` too — then you can say "push this" or
+"comment on that issue" without naming the repo every time. The tools still accept an
+explicit repo if you mention one.
 
 Now finish filling in `.env` with your Notion token/DB ID and GitHub token too.
 **Never commit `.env`** — it's already in `.gitignore`.
@@ -137,6 +149,40 @@ Add to `claude_desktop_config.json` (Settings → Developer):
 }
 ```
 Restart Claude Desktop, then just type naturally: *"save this note: I love AI"*.
+
+---
+
+## PART 3 — Using it from a chat assistant in VS Code (tested with Codex)
+
+Instead of (or in addition to) Smithery, the server can run directly on your own
+machine and connect to a chat assistant's "Agent mode" inside VS Code, so you can just
+type naturally and it decides which tool to call.
+
+### Codex setup
+Create `.codex/config.toml` in the project root (add it to `.gitignore` — it contains
+your real tokens, unlike `.env.example`):
+```toml
+[mcp_servers.workflow_mcp]
+command = "node"
+args = ["/absolute/path/to/mcp-workflow-server/build/index.js"]
+env = { NOTION_TOKEN = "...", NOTION_DB_ID = "...", GITHUB_TOKEN = "...", DEFAULT_GITHUB_REPO = "yourname/yourrepo", GOOGLE_REFRESH_TOKEN = "...", GOOGLE_CLIENT_ID = "...", GOOGLE_CLIENT_SECRET = "..." }
+```
+Run `npm run build:local` first so `build/index.js` exists, then either:
+- run `codex` in the terminal and type `/mcp` to confirm the server loaded, or
+- use the Codex sidebar extension in VS Code (Agent mode) — note there is a known,
+  currently open bug in some versions of the extension where it fails to detect MCP
+  servers even with a valid config; the terminal `codex` CLI is the reliable fallback.
+
+Then just type naturally, e.g. *"write a note that I love AI"* or *"I have a meeting
+next Friday at 3pm"* — approve the tool-call prompt it shows, and check the real
+Notion/GitHub/Calendar app to confirm.
+
+### Why tool selection works without naming the tool
+`src/index.ts` passes an `instructions` string to the MCP server constructor
+describing when to use each tool and instructing the assistant to convert any natural
+date/time phrasing (`"next Friday"`, `"3pm"`) into the exact format each tool expects,
+instead of requiring the user to type ISO dates. This is standard MCP protocol
+behavior, read by any compliant client (Codex, Claude Desktop, Copilot Agent mode).
 
 ---
 
@@ -175,8 +221,9 @@ already excludes it).
 
 ### 4. Test it from the Smithery Playground
 1. On your server's page, open **Playground** (or "Try it").
-2. It shows the config form generated from your `configSchema` — four fields:
-   `notionToken`, `notionDbId`, `githubToken`, `googleAccessToken`.
+2. It shows the config form generated from your `configSchema` — six fields:
+   `notionToken`, `notionDbId`, `githubToken`, `defaultGithubRepo` (optional),
+   `googleRefreshToken`, `googleClientId`, `googleClientSecret`.
 3. Paste in your own tokens here (this is the per-user config — nothing is hardcoded).
 4. Type a test prompt like *"save this note: I love AI"* and confirm it actually creates
    the Notion page.
@@ -193,7 +240,10 @@ JSON snippet — it looks like:
         "notionToken": "secret_xxx",
         "notionDbId": "xxx",
         "githubToken": "github_pat_xxx",
-        "googleAccessToken": "ya29.xxx"
+        "defaultGithubRepo": "yourname/yourrepo",
+        "googleRefreshToken": "1//xxx",
+        "googleClientId": "xxx.apps.googleusercontent.com",
+        "googleClientSecret": "GOCSPX-xxx"
       }
     }
   }
